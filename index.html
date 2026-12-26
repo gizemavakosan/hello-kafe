@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>hello, kafe turu</title>
+<meta name="claude:search" content="İçinde yürünebilen 3D kafe turu. Bursa FSM'deki Hello Roastery'nin fotoğraflarından yapılmış gayriresmi bir three.js modeli: sokak girişi, teras, LED bantlı tezgah ve çalışan, matcha seti, aynalı koltuk köşesi, lavabolar ve arka salon. Klavye, fare ya da dokunmatikle geziliyor, gündüz ve gece modu var.">
+<style>
+:root{--ink:#fff6ec;--clay:#b9472a;--bg:#1a100c}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--ink);font:500 16px/1.5 Archivo,"Helvetica Neue",Arial,sans-serif;overscroll-behavior:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab;outline:none}
+canvas:active{cursor:grabbing}
+button{font:inherit;color:inherit;border:0;cursor:pointer;-webkit-tap-highlight-color:transparent}
+button:focus-visible{outline:3px solid #fff;outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&display=swap">
+</head>
+<body>
+<style>
+#giris{position:fixed;inset:0;z-index:5;display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-start;gap:14px;padding:clamp(20px,5vw,56px);background:linear-gradient(to top,rgba(26,16,12,.92),rgba(26,16,12,.45) 45%,rgba(26,16,12,0) 80%);transition:opacity .5s}
+#giris.git{opacity:0;pointer-events:none}
+h1{margin:0;font-weight:800;font-size:clamp(38px,8vw,72px);line-height:1;letter-spacing:-.02em}
+#gir{min-height:52px;padding:0 26px;border-radius:6px;background:#fff;color:#2b1710;font-weight:700;font-size:18px}
+#gir:hover{background:#ffe6d3}#gir[disabled]{background:linear-gradient(90deg,rgba(255,255,255,.42) var(--p,0%),rgba(255,255,255,.18) var(--p,0%));color:#fff;cursor:progress}
+</style>
+<div id="giris">
+  <h1>hello,</h1>
+  <button id="gir" disabled aria-busy="true">İçeri gir</button>
+</div>
+<style>
+#bar{position:fixed;z-index:3;left:0;right:0;bottom:0;display:flex;gap:8px;justify-content:center;align-items:center;padding:12px 12px max(14px,env(safe-area-inset-bottom));opacity:0;transition:opacity .5s;pointer-events:none}
+.acik #bar{opacity:1}
+.acik #bar>*{pointer-events:auto}
+#mod{flex:none;min-height:52px;padding:0 16px;border-radius:8px;background:#fff;color:#2b1710;font-weight:700;font-size:15px}
+/* telefon ve tablet: solda küçük analog kol, sağ taraf bomboş (kamera), gece düğmesi sol üstte */
+#joy{position:fixed;z-index:2;left:calc(max(14px,env(safe-area-inset-left)) + 12px);bottom:calc(max(12px,env(safe-area-inset-bottom)) + 12px);width:104px;height:104px;border-radius:50%;background:rgba(20,13,10,.22);border:1.5px solid rgba(255,255,255,.38);display:none;touch-action:none;-webkit-tap-highlight-color:transparent}
+#joy::before{content:"";position:absolute;inset:-24px;border-radius:50%}
+#joy i{position:absolute;left:50%;top:50%;width:42px;height:42px;margin:-21px 0 0 -21px;border-radius:50%;background:rgba(255,255,255,.62);box-shadow:0 1px 6px rgba(0,0,0,.25);pointer-events:none;transition:transform .12s ease-out}
+#joy.tut i{transition:none;background:rgba(255,255,255,.82)}
+.acik.dokun #joy{display:block}
+.dokun #bar{right:auto;bottom:auto;top:0;padding:max(12px,env(safe-area-inset-top)) 12px 12px max(14px,env(safe-area-inset-left))}
+.dokun #mod{min-height:40px;padding:0 13px;font-size:13px;background:rgba(255,255,255,.72)}
+#cevir{position:fixed;inset:0;z-index:9;display:none;flex-direction:column;align-items:center;justify-content:center;gap:22px;background:var(--bg);font-weight:700;font-size:18px;text-align:center;touch-action:none}
+#cevir svg{width:84px;height:84px;animation:don 2.6s ease-in-out infinite}
+@keyframes don{0%,25%{transform:rotate(0)}60%,100%{transform:rotate(-90deg)}}
+@media (prefers-reduced-motion:reduce){#cevir svg{animation:none;transform:rotate(-90deg)}}
+@media (pointer:coarse) and (orientation:portrait) and (max-width:600px){#cevir{display:flex}}
+@media (pointer:coarse){html,body{position:fixed;inset:0;width:100%;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-text-size-adjust:100%}#giris{padding-left:max(24px,env(safe-area-inset-left));padding-bottom:max(20px,env(safe-area-inset-bottom))}}
+#perde{position:fixed;inset:0;z-index:1;background:#120a07;opacity:0;pointer-events:none;transition:opacity .22s}#perde.k{opacity:1}
+</style>
+<div id="perde"></div>
+<div id="joy" aria-hidden="true"><i></i></div>
+<div id="cevir"><svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><rect x="14" y="5" width="20" height="38" rx="4"/><path d="M21.5 38h5"/></svg>Telefonu yatay çevir</div>
+<div id="bar"><button id="mod">Gece yap</button></div>
+<script>
+addEventListener('error', e => { const b = document.getElementById('gir'); if (e.target?.tagName !== 'LINK' && b && b.disabled) b.textContent = 'Yüklenemedi, sayfayı yenile'; }, true);
+</script>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+<script type="module" src="main.js"></script>
+</body>
+</html>
