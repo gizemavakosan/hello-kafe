@@ -18,6 +18,7 @@ import { trafik } from './trafik.js';
 import { loadPerson, loadLight } from './dosyalar.js';
 import { cim } from './cim.js';
 import { golgeKur } from './golge.js';
+import { dokuYolla, geometriBirak, hepsiniYolla } from './bosalt.js';
 
 const $ = id => document.getElementById(id), touch = matchMedia('(pointer:coarse)').matches;
 const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
@@ -27,12 +28,14 @@ const pause = () => new Promise(r => setTimeout(r, 20));
 const renderer = new THREE.WebGLRenderer({ antialias: touch, powerPreference: 'high-performance' });
 // ?kalite=foto: ekran görüntüsü için en yüksek, ?kalite=hizli: zayıf bilgisayar. Yazılmazsa orta, gerekirse kendiliğinden düşer
 const KAL = new URLSearchParams(location.search).get('kalite'), FOTO = KAL === 'foto', HIZLI = KAL === 'hizli';
-let ratio = FOTO ? 2 : HIZLI ? 1 : Math.min(devicePixelRatio, touch ? 1.6 : 2);
+let ratio = FOTO ? 2 : HIZLI ? 1 : Math.min(devicePixelRatio, touch ? 1.6 : 1.5);   // 2 kat Retina'da ekran belleğini iki katına çıkarıyor
 renderer.setPixelRatio(ratio);
 renderer.toneMapping = THREE.AgXToneMapping;
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.shadowMap.autoUpdate = false;
 renderer.domElement.tabIndex = 0; renderer.domElement.setAttribute('aria-label', 'Kafenin 3D görünümü');
 document.body.prepend(renderer.domElement);
+/* telefon arka planda ekran kartı belleğini geri alırsa sahne geri kurulamaz (köşeler bırakıldı): sayfa bir kez yenilenir */
+renderer.domElement.addEventListener('webglcontextrestored', () => { const s = +sessionStorage.getItem('yeniden') || 0; if (Date.now() - s > 60000) { sessionStorage.setItem('yeniden', Date.now()); location.reload(); } });
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(68, 1, 0.06, 260); camera.layers.enable(1);   // 1: yalnız oyuncunun gördüğü (elindeki bardak)
 camera.rotation.order = 'YXZ';
 
@@ -44,7 +47,7 @@ Object.assign(sun.shadow.camera, { left: -27.5, right: 18, top: 18, bottom: -18,
 scene.add(sun);
 const golge = touch || HIZLI || location.search.includes('disa') ? null : golgeKur(renderer, scene, sun, FOTO);   // sokağın ve hareketlilerin gölgesi
 
-const SKY = { day: gokyuzu(renderer, sun.position, false, touch ? 1024 : HIZLI ? 2048 : 4096), night: gokyuzu(renderer, sun.position, true, touch ? 1024 : HIZLI ? 2048 : 4096) };
+const SKY = { day: gokyuzu(renderer, sun.position, false, touch ? 1024 : HIZLI ? 2048 : 4096), get night() { return this.gece ||= gokyuzu(renderer, sun.position, true, touch ? 1024 : HIZLI ? 2048 : 4096); } };   // gece göğü ilk geceye geçişte çizilir
 /* Girişteki sensörlü kapı: yaklaşınca iki kanat sabit camların önüne kayar, geçince kapanır */
 const kapi = { p: 0, on: 0, wait: 0, mats: [], leaf: [], c: [-1.16, 1.16, 8.5, 8.62] };
 {
@@ -100,7 +103,7 @@ function capture(k) {
     const rt = new THREE.WebGLCubeRenderTarget(touch ? 256 : 512, { type: THREE.HalfFloatType }), cc = new THREE.CubeCamera(0.1, 80, rt);
     cc.position.copy(zones[z].pos); scene.add(cc); cc.update(renderer, scene); out[z] = pm.fromCubemap(rt.texture); scene.remove(cc); rt.dispose();
   }
-  pm.dispose(); envs[k] = out;
+  pm.dispose(); const eski = [envs[k], cube[k], frosts[k]]; envs[k] = out;
   // buzlu camın arkasındaki bulanık bahçe
   const W = 336, H = 24, rt = new THREE.WebGLRenderTarget(W, H), o = new THREE.OrthographicCamera(-8.4, 8.4, 0.61, -0.61, 0.05, 40), px = new Uint8Array(W * H * 4);
   o.position.set(4.12, 0.89, 0); o.rotation.y = -Math.PI / 2; scene.add(o); renderer.setRenderTarget(rt); renderer.render(scene, o); renderer.readRenderTargetPixels(rt, 0, 0, W, H, px); renderer.setRenderTarget(null); scene.remove(o); rt.dispose();
@@ -111,15 +114,16 @@ function capture(k) {
   setMode(night);
   const c = live.convex, crt = new THREE.WebGLCubeRenderTarget(touch ? 256 : 512, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }), cc = new THREE.CubeCamera(0.12, 60, crt);
   cc.position.set(c.list[1][0] - 0.1, c.list[1][1], c.list[1][2] + 0.1); scene.add(cc); hide.forEach(o => { o.visible = false; }); cc.update(renderer, scene); scene.remove(cc); cube[k] = crt; hide.forEach(o => { o.visible = true; });
+  setMode(night); if (eski[0]) { for (const z in eski[0]) eski[0][z].dispose(); eski[1].dispose(); eski[2].dispose(); }   // ikinci çekimde ilk çekim silinir
 }
 
 /* ---- Kurulum ---- */
 let mirror, convex;
 async function start() {
-  const [person, bin, halk] = await Promise.all([loadPerson().catch(() => null), loadLight(n => { $('gir').style.setProperty('--p', n * 0.85 + '%'); }).catch(() => null), insanYukle().then(() => 1).catch(e => console.warn(e))]);
+  let [person, bin, halk] = await Promise.all([loadPerson().catch(() => null), loadLight(n => { $('gir').style.setProperty('--p', n * 0.85 + '%'); }).catch(() => null), insanYukle().then(() => 1).catch(e => console.warn(e))]);
   $('gir').style.setProperty('--p', '90%');
   live.person = person; await photosReady(); await pause(); build(); await pause();
-  const meshes = finish(scene); await pause(); if (!applyLight(meshes, bin)) console.warn('ışık dosyası uymadı');
+  const meshes = finish(scene); await pause(); if (!applyLight(meshes, bin)) console.warn('ışık dosyası uymadı'); bin = null;
   const { list, x, y } = live.mirrors;
   mirror = new Reflector(mergeGeometries(list.map(([z, w, h]) => new THREE.PlaneGeometry(w, h).translate(-z, 0, 0))), { textureWidth: touch ? 512 : 1024, textureHeight: touch ? 512 : 1024, color: 0xc4c8c8, multisample: 4 });
   mirror.rotation.y = Math.PI / 2; mirror.position.set(x, y, 0); scene.add(mirror);
@@ -135,8 +139,11 @@ async function start() {
     composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType }));
     composer.addPass(sahne = new SahnePass(scene, camera, FOTO ? { ornek: 8, adim: 28 } : HIZLI ? { ornek: 2, adim: 8 } : { ornek: 4, adim: 20 })); if (FOTO) composer.addPass(new MercekPass(sahne, camera)); composer.addPass(bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.09, 0.5, 1.6)); composer.addPass(new OutputPass()); composer.addPass(new SMAAPass(1, 1)); composer.addPass(new ShaderPass(film));
   }
+  const mats = new Set(); scene.traverse(o => { for (const m of [o.material].flat()) if (m) mats.add(m); }); for (const z in zones) zones[z].mats.forEach(m => mats.add(m));
+  const BIRAK = !location.search.includes('disa');   // ışık hesabına aktarırken (arac/export.cjs) köşeler okunur, bırakma
+  if (BIRAK) { dokuYolla(renderer, mats); geometriBirak(scene, touch); } await pause();
   resize(); setMode(false); await pause(); capture(0); setMode(false); capture(0); setMode(false);
-  insan?.vitrin(renderer); await pause();
+  insan?.vitrin(renderer); if (BIRAK) { dokuYolla(renderer, mats, true); await pause(); hepsiniYolla(renderer, scene); } await pause();
   goTo('sokak', true); requestAnimationFrame(loop);
   $('gir').disabled = false; $('gir').textContent = 'İçeri gir'; $('gir').removeAttribute('aria-busy');
 }

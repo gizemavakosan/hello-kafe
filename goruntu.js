@@ -34,7 +34,7 @@ export function gokyuzu(renderer, gunes, gece, W = 2048) {
       gl_FragColor = vec4(c, 1.0);
     }`);
   renderer.setRenderTarget(rt); q.render(renderer); renderer.setRenderTarget(null);
-  const kup = new THREE.WebGLCubeRenderTarget(W / 2, { type: THREE.HalfFloatType, generateMipmaps: false }); rt.texture.mapping = THREE.EquirectangularReflectionMapping; kup.fromEquirectangularTexture(renderer, rt.texture);
+  const kup = new THREE.WebGLCubeRenderTarget(location.search.includes('kalite=foto') ? W / 2 : Math.min(W / 2, 1024), { type: THREE.HalfFloatType, generateMipmaps: false }); rt.texture.mapping = THREE.EquirectangularReflectionMapping; kup.fromEquirectangularTexture(renderer, rt.texture);
   rt.dispose(); q.material.dispose(); q.dispose(); return kup.texture;
 }
 

@@ -8,11 +8,13 @@ export const rnd = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646
 export const rr = (a, b) => a + rnd() * (b - a);
 
 /* Çizilen dokular bilgisayarda iki kat çözünürlükte üretilir (en çok 2048), telefonda ve ?kalite=hizli iken tek kat. Çizim kodu hep eski ölçüyle yazılır */
-export const KAT = matchMedia('(pointer:coarse)').matches || new URLSearchParams(location.search).get('kalite') === 'hizli' ? 1 : 2;
+const KL = new URLSearchParams(location.search).get('kalite'), DOK = matchMedia('(pointer:coarse)').matches; export const KAT = DOK || KL === 'hizli' ? 1 : 2;
+/* büyütülen dokunun en uzun kenarı; telefonda daha büyük çizilenler bu ölçüye küçültülür (bellek) */
+const SINIR = DOK ? 768 : KL === 'foto' ? 2048 : 1024;
 export function canvas(w, h, ham) {
-  const c = document.createElement('canvas'), k = ham ? 1 : Math.max(1, Math.min(KAT, 2048 / Math.max(w, h)));
+  const c = document.createElement('canvas'), u = SINIR / Math.max(w, h), k = ham ? 1 : DOK ? Math.min(1, u) : Math.max(1, Math.min(KAT, u));
   c.width = Math.round(w * k); c.height = Math.round(h * k); const g = c.getContext('2d'); c.en = w; c.boy = h;
-  if (k > 1) { g.scale(c.width / w, c.height / h); g.imageSmoothingQuality = 'high'; g.putImageData = im => { const q = document.createElement('canvas'); q.width = im.width; q.height = im.height; q.getContext('2d').putImageData(im, 0, 0); g.drawImage(q, 0, 0, w, h); }; }
+  if (k !== 1) { g.scale(c.width / w, c.height / h); g.imageSmoothingQuality = 'high'; g.putImageData = im => { const q = document.createElement('canvas'); q.width = im.width; q.height = im.height; q.getContext('2d').putImageData(im, 0, 0); g.drawImage(q, 0, 0, w, h); }; }
   return [c, g];
 }
 function tex(c, repeat = true, srgb = true) {

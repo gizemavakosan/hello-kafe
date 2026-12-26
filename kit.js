@@ -296,7 +296,7 @@ export function finish(scene) {
     const std = m.isMeshStandardMaterial, mesh = new THREE.Mesh(mergeGeometries(list), std ? lit(m, zones[zone]) : m);
     mesh.name = zone; mesh.castShadow = !m.userData.noShadow; mesh.receiveShadow = !m.userData.noShadow; mesh.userData.src = m;
     if (m.transparent) mesh.renderOrder = 3;
-    scene.add(mesh); meshes.push(mesh); list.forEach(g => g.dispose());
+    scene.add(mesh); meshes.push(mesh); list.forEach(g => g.dispose()); list.length = 0;   // birleşen parçaları hemen bırak
   }
   batches.clear(); return meshes;
 }
@@ -416,6 +416,6 @@ export function bolgele(scene) {
       for (let i = 0, bas = 0; i < n;) { const b = hedef[yer[i]]; bas = i; while (++i < n && hedef[yer[i]] === b); D[b].set(A.subarray(bas * s, i * s), o[b]); o[b] += (i - bas) * s; }
       for (const b of kume) yeni[b].setAttribute(ad, new THREE.BufferAttribute(D[b], a.itemSize, a.normalized)); }
     for (const b of kume) { const q = new THREE.Mesh(yeni[b], m.material); q.name = m.name; q.castShadow = m.castShadow; q.receiveShadow = m.receiveShadow; q.renderOrder = m.renderOrder; q.layers.mask = m.layers.mask; q.visible = m.visible; q.userData = m.userData; q.matrixAutoUpdate = false; scene.add(q); }
-    scene.remove(m); g.dispose();
+    scene.remove(m); g.dispose(); for (const ad of Object.keys(g.attributes)) g.deleteAttribute(ad);   // eski kopya bellekte kalmasın
   }
 }
