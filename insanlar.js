@@ -1,7 +1,7 @@
 // Yayalar, oturan müşteriler ve siparişteki çift. Gövdeler yaya.json'dan, hareket 16 kemikli sade iskeletten.
 import * as THREE from 'three';
 import { lit, zones } from './kit.js';
-import { bytes } from './dosyalar.js';
+import { bytes, dene } from './dosyalar.js';
 import { yuzHazirla, kasEk, YUZ } from './yuz.js';
 import { giydir } from './giysi.js';
 import { isik as TR, DURAK } from './trafik.js';
@@ -16,8 +16,8 @@ const V = (x, y, z) => new THREE.Vector3(x, y, z), Q = () => new THREE.Quaternio
 const KOYU = '#584b45';   // sipariş veren kızın koyu kahve saçı
 const doku = {}, TL = new THREE.TextureLoader(); let veri = null;
 export async function insanYukle() {
-  const r = await fetch('yaya.json'); if (!r.ok) throw new Error('yaya'); const j = await r.json(), B = bytes(j.base64).buffer, C = {};
-  const ad = new Set(); for (const k in j.k) j.k[k].parca.forEach(p => ad.add(p.tex)); await Promise.all([...ad].map(async a => { const t = await TL.loadAsync(a); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; doku[a] = t; }));
+  const j = await dene(async () => { const r = await fetch('yaya.json'); if (!r.ok) throw new Error('yaya'); return r.json(); }), B = bytes(j.base64).buffer, C = {};
+  const ad = new Set(); for (const k in j.k) j.k[k].parca.forEach(p => ad.add(p.tex)); await Promise.all([...ad].map(async a => { const t = await dene(() => TL.loadAsync(a)); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; doku[a] = t; }));
   for (const k in j.k) C[k] = { eklem: j.k[k].eklem.map(e => V(...e)), parca: j.k[k].parca.map(p => {
     const g = new THREE.BufferGeometry(), a = new Int16Array(B, p.p, p.nv * 4), n = new Int8Array(B, p.n, p.nv * 4), P = new Float32Array(p.nv * 3), N = new Float32Array(p.nv * 3); for (let i = 0; i < p.nv; i++) for (let c = 0; c < 3; c++) { P[i * 3 + c] = a[i * 4 + c] / 32767 * 2.2; N[i * 3 + c] = n[i * 4 + c] / 127; }
     g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 3)); g.setAttribute('uv', new THREE.BufferAttribute(new Int16Array(B, p.uv, p.nv * 2), 2, true)); g.setAttribute('skinIndex', new THREE.BufferAttribute(new Uint8Array(B, p.b, p.nv * 4), 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(new Uint8Array(B, p.w, p.nv * 4), 4, true)); g.setIndex(new THREE.BufferAttribute(new Uint16Array(B, p.i, p.ni), 1)); if (p.ad === 'sac') puruzsuz(g, 0.016); return { ...p, g };

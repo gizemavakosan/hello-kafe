@@ -121,6 +121,7 @@ function capture(k) {
 let mirror, convex;
 async function start() {
   let [person, bin, halk] = await Promise.all([loadPerson().catch(() => null), loadLight(n => { $('gir').style.setProperty('--p', n * 0.85 + '%'); }).catch(() => null), insanYukle().then(() => 1).catch(e => console.warn(e))]);
+  if ((!bin || !halk) && !location.search.includes('disa')) { $('gir').textContent = 'Yüklenemedi, sayfayı yenile'; return; }   // eksik dosyayla soluk ve boş açılmasın
   $('gir').style.setProperty('--p', '90%');
   live.person = person; await photosReady(); await pause(); build(); await pause();
   const meshes = finish(scene); await pause(); if (!applyLight(meshes, bin)) console.warn('ışık dosyası uymadı'); bin = null;
