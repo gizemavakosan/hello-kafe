@@ -27,7 +27,7 @@ export function dik(x, z, fn) { const d = dikey; if (bukum) dikey = bukum(x, z);
 function kaldir(g) { const p = g.attributes.position, n = g.attributes.normal; for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i); if (dikey !== null) { p.setY(i, p.getY(i) + dikey); continue; } p.setY(i, p.getY(i) + bukum(x, z)); const e = 0.05, a = (bukum(x + e, z) - bukum(x - e, z)) / (2 * e), b = (bukum(x, z + e) - bukum(x, z - e)) / (2 * e), nx = n.getX(i) - a * n.getY(i), ny = n.getY(i), nz = n.getZ(i) - b * n.getY(i), l = Math.hypot(nx, ny, nz) || 1; n.setXYZ(i, nx / l, ny / l, nz / l); } }
 
 /* sabit sahneye katılmadan kurulan parçalar (hareketli araçlar): malzeme başına ağ listesi döner */
-export function ayri(fn) { const b = batches, m = M, z = zone; batches = new Map(); M = new THREE.Matrix4(); zone = 'dis'; fine(60, fn); const L = [...batches.values()]; batches = b; M = m; zone = z; return L; }
+export function ayri(fn) { const b = batches, m = M, z = zone, h = hazir; hazir = false; batches = new Map(); M = new THREE.Matrix4(); zone = 'dis'; fine(60, fn); const L = [...batches.values()]; batches = b; M = m; zone = z; hazir = h; return L; }
 export function egim(x, y, z, rx, fn) {                 // yokuş: içindekiler x ekseninde eğik
   const old = M; M = old.clone().multiply(new THREE.Matrix4().makeRotationX(rx).setPosition(x, y, z)); fn(); M = old;
 }
@@ -171,7 +171,11 @@ function subdivide(g, L) {
   return r;
 }
 const eul = new THREE.Euler(), qt = new THREE.Quaternion(), one = V(1, 1, 1);
+/* hazır paket varken sabit parçaların geometrisi kurulmaz, yalnız hangi malzemenin hangi sırada geldiği yazılır. ayri() içindekiler yine kurulur */
+let hazir = false; export const hazirMod = v => { hazir = v; };
+const yalnizSira = m => { const key = zone + '|' + m.uuid; if (!batches.has(key)) batches.set(key, { m, zone, list: [] }); };
 export function add(geo, m, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, L = 0) {
+  if (hazir) return yalnizSira(m);
   let g = geo.index ? geo.toNonIndexed() : geo.clone();
   for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k);
   g.morphAttributes = {};
@@ -286,18 +290,26 @@ export function lit(m, z) {
 }
 // hazır ağ (çalışan figürü): bölmeden, normallere dokunmadan ekle
 export function addRaw(geo, m) {
+  if (hazir) return yalnizSira(m);
   const g = geo.toNonIndexed(); g.applyMatrix4(M); const key = zone + '|' + m.uuid;
   if (!batches.has(key)) batches.set(key, { m, zone, list: [] }); batches.get(key).list.push(g);
 }
 export function finish(scene) {
   for (const z of Object.values(zones)) z.mats = [];
   const meshes = [];
-  for (const { m, zone, list } of batches.values()) {
+  let sira = 0; for (const { m, zone, list } of batches.values()) {
     const std = m.isMeshStandardMaterial, mesh = new THREE.Mesh(mergeGeometries(list), std ? lit(m, zones[zone]) : m);
-    mesh.name = zone; mesh.castShadow = !m.userData.noShadow; mesh.receiveShadow = !m.userData.noShadow; mesh.userData.src = m;
+    mesh.name = zone; mesh.castShadow = !m.userData.noShadow; mesh.receiveShadow = !m.userData.noShadow; mesh.userData.src = m; mesh.userData.sira = sira++;
     if (m.transparent) mesh.renderOrder = 3;
     scene.add(mesh); meshes.push(mesh); list.forEach(g => g.dispose()); list.length = 0;   // birleşen parçaları hemen bırak
   }
+  batches.clear(); return meshes;
+}
+/* finish() ile aynı işi hazır paketten yapar. Paket bu sahneye ait değilse null */
+export function paketKur(scene, paket) {
+  const B = [...batches.values()]; if (!paket || paket.sayi !== B.length || paket.filter(Boolean).length !== paket.top || paket.some(q => B[q.b].zone !== q.ad)) return null;
+  for (const z of Object.values(zones)) z.mats = []; const mal = B.map(({ m, zone }) => m.isMeshStandardMaterial ? lit(m, zones[zone]) : m);
+  const meshes = [...paket].map(({ b, ad, g }) => { const m = B[b].m, q = new THREE.Mesh(g, mal[b]); q.name = ad; q.castShadow = q.receiveShadow = !m.userData.noShadow; q.userData.src = m; q.userData.sira = b; if (m.transparent) q.renderOrder = 3; scene.add(q); return q; });
   batches.clear(); return meshes;
 }
 // ışık dosyasını köşelere dağıt; sayı tutmazsa düz ışıkla devam et

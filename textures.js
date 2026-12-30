@@ -10,9 +10,10 @@ export const rr = (a, b) => a + rnd() * (b - a);
 /* Çizilen dokular bilgisayarda iki kat çözünürlükte üretilir (en çok 2048), telefonda ve ?kalite=hizli iken tek kat. Çizim kodu hep eski ölçüyle yazılır */
 const KL = new URLSearchParams(location.search).get('kalite'), DOK = matchMedia('(pointer:coarse)').matches; export const KAT = DOK || KL === 'hizli' ? 1 : 2;
 /* büyütülen dokunun en uzun kenarı; telefonda daha büyük çizilenler bu ölçüye küçültülür (bellek) */
+/* telefonda kare desenler (duvar, zemin, kumaş) 512, yazılı tabelalar 768 */
 const SINIR = DOK ? 768 : KL === 'foto' ? 2048 : 1024;
 export function canvas(w, h, ham) {
-  const c = document.createElement('canvas'), u = SINIR / Math.max(w, h), k = ham ? 1 : DOK ? Math.min(1, u) : Math.max(1, Math.min(KAT, u));
+  const c = document.createElement('canvas'), u = (DOK && w === h ? 512 : SINIR) / Math.max(w, h), k = ham ? 1 : DOK ? Math.min(1, u) : Math.max(1, Math.min(KAT, u));
   c.width = Math.round(w * k); c.height = Math.round(h * k); const g = c.getContext('2d'); c.en = w; c.boy = h;
   if (k !== 1) { g.scale(c.width / w, c.height / h); g.imageSmoothingQuality = 'high'; g.putImageData = im => { const q = document.createElement('canvas'); q.width = im.width; q.height = im.height; q.getContext('2d').putImageData(im, 0, 0); g.drawImage(q, 0, 0, w, h); }; }
   return [c, g];

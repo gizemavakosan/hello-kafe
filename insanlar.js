@@ -46,7 +46,7 @@ function puruzsuz(g, R) {
 const ac = (a, i) => { const s = 2 ** (a.array[i * 4 + 3] - 136); return [a.array[i * 4] * s, a.array[i * 4 + 1] * s, a.array[i * 4 + 2] * s]; };
 export function ornekle(meshes, x, z, yuk, r = 1.3) {
   const D = [0, 0, 0], L = [0, 0, 0]; let n = 0;
-  for (const m of meshes) { const g = m.geometry, b = g.attributes.bDay; if (!b) continue; const p = g.attributes.position.array, q = g.attributes.normal.array; for (let i = 0; i < b.count; i++) if (q[i * 3 + 1] > 0.95 && Math.abs(p[i * 3] - x) < r && Math.abs(p[i * 3 + 2] - z) < r && Math.abs(p[i * 3 + 1] - yuk) < 0.13) { const d = ac(b, i), l = ac(g.attributes.bLamp, i); for (let c = 0; c < 3; c++) { D[c] += d[c]; L[c] += l[c]; } n++; } }
+  for (const m of meshes) { const g = m.geometry, b = g.attributes.bDay; if (!b) continue; const p = g.attributes.position.array, q = g.attributes.normal; for (let i = 0; i < b.count; i++) if (q.getY(i) > 0.95 && Math.abs(p[i * 3] - x) < r && Math.abs(p[i * 3 + 2] - z) < r && Math.abs(p[i * 3 + 1] - yuk) < 0.13) { const d = ac(b, i), l = ac(g.attributes.bLamp, i); for (let c = 0; c < 3; c++) { D[c] += d[c]; L[c] += l[c]; } n++; } }
   return n ? [D.map(v => v / n), L.map(v => v / n)] : null;
 }
 export const rgbe = (a, i, r, g, b) => { const e = Math.ceil(Math.log2(Math.max(r, g, b, 1e-6))), s = 256 / 2 ** e; a[i] = Math.min(255, r * s); a[i + 1] = Math.min(255, g * s); a[i + 2] = Math.min(255, b * s); a[i + 3] = e + 128; };

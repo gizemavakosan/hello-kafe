@@ -1,5 +1,6 @@
 // Yan dosyalar: çalışan figürü (MakeHuman topluluk modelleri, CC0) ve hesaplanmış ışık.
 import * as THREE from 'three';
+import { PARCA, paketAc } from './paket.js';
 const url = f => new URL(f, import.meta.url).href;
 /* bağlantı koparsa birkaç kez yeniden dener (telefonda dosyanın yarıda kalması sık görülür) */
 export const dene = async (fn, n = 6) => { for (let i = 1; ; i++) try { return await fn(); } catch (e) { if (i >= n) throw e; await new Promise(r => setTimeout(r, 400 * 2 ** i)); } };
@@ -24,6 +25,15 @@ export async function loadPerson() {
 }
 // isik-0..9.bin: tek gzip'in on parçası (GitHub sayfasından yüklenebilsin diye küçük), köşe başına iki RGBE renk (lambalar, gün ışığı); kırmızı ve mavi yeşilden farkıyla yazılı. Yazan: arac/paket.py
 const BOYUT = 52086847;                                  // yalnızca ilerleme yazısı için
+// sahne-0..9.bin: her biri kendi başına açılan gzip (paket.js). Gelen parça hemen açılır, sıkışık hâli bellekte beklemez
+const SAHNE = 33209276;                                         // ilerleme yazısı için toplam boy, yazan: arac/sahne.cjs
+export async function sahneYukle(tell = () => {}) {
+  const hedef = []; let got = 0; const say = [];
+  const oku = i => dene(async () => { say[i] = 0; const r = await get(`sahne-${i}.bin`), rd = r.body.getReader(), b = []; for (;;) { const { done, value } = await rd.read(); if (done) break; b.push(value); say[i] += value.length; got = say.reduce((a, v) => a + v, 0); tell(Math.min(99, got / SAHNE * 100 | 0)); }
+    return new Response(new Blob(b).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(); });
+  const sira = Array.from({ length: PARCA }, (_, i) => i), isci = async () => { while (sira.length) { const buf = await oku(sira.shift()); paketAc(buf, hedef); await new Promise(r => setTimeout(r)); } };
+  await Promise.all([isci(), isci(), isci()]); return hedef;
+}
 export async function loadLight(tell = () => {}) {
   let got = 0; const oku = i => dene(async () => { let bu = 0; try { const r = await get(`isik-${i}.bin`), rd = r.body.getReader(), b = []; for (;;) { const { done, value } = await rd.read(); if (done) return b; b.push(value); bu += value.length; got += value.length; tell(Math.min(99, got / BOYUT * 100 | 0)); } } catch (e) { got -= bu; throw e; } });
   const buf = await new Response(new Blob((await Promise.all([0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map(oku))).flat()).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(), A = new Uint8Array(buf), n = A.length / 8;

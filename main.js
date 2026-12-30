@@ -12,13 +12,13 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { kopekler } from './kopekler.js';
 import { kediler } from './kediler.js';
 import { insanYukle, insanlar, ornekle } from './insanlar.js';
-import { finish, bolgele, applyLight, colliders, mat, light, zones, breath, photosReady } from './kit.js';
+import { finish, paketKur, hazirMod, bolgele, applyLight, colliders, mat, light, zones, breath, photosReady } from './kit.js';
 import { build, live, ground } from './mekan.js';
 import { trafik } from './trafik.js';
-import { loadPerson, loadLight } from './dosyalar.js';
+import { loadPerson, loadLight, sahneYukle } from './dosyalar.js';
 import { cim } from './cim.js';
 import { golgeKur } from './golge.js';
-import { dokuYolla, geometriBirak, hepsiniYolla } from './bosalt.js';
+import { dokuYolla, tuvalYolla, geometriBirak, kisiBirak, hepsiniYolla } from './bosalt.js';
 
 const $ = id => document.getElementById(id), touch = matchMedia('(pointer:coarse)').matches;
 const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
@@ -96,12 +96,19 @@ function setMode(n) {
 function target() { const T = night ? dark : flat, t = Math.min(1, Math.max(0, (me.z - 7.2) / 2.6)), q = Math.min(1, Math.max(0, (-7.6 - me.z) / 1.6)), a = T.salon + (T.arka - T.salon) * q; const D = T.dis * (1 + (night ? 0.55 : 0.42) * Math.min(1, Math.max(0, (me.z - 54) / 7)));   /* karşı sıra ve park gölgede: göz alışır */ return a + (D - a) * t; }
 
 // Yansımalar: her bölüm kendi içinden çekilen küp görüntüyü kullanır
-function capture(k) {
+/* parça parça çekilir: her yield'de sayfa nefes alabilir (uzun süre kilitlenen sayfayı iPhone kapatıyor) */
+function capture(k) { for (const _ of cekim(k)); }
+const captureYavas = async k => { for (const _ of cekim(k)) await pause(); };
+/* telefonda tek çekim yeter: yansımalar boş yerine gökyüzüyle başlar */
+function gokEnv(k) { const pm = new THREE.PMREMGenerator(renderer), sc = new THREE.Scene(), rt = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType }), cc = new THREE.CubeCamera(0.1, 80, rt); sc.background = k ? SKY.night : SKY.day; sc.backgroundIntensity = scene.backgroundIntensity * 0.5; sc.add(cc); cc.update(renderer, sc); const e = pm.fromCubemap(rt.texture); rt.dispose(); pm.dispose(); envs[k] = { salon: e, arka: e, dis: e }; }
+/* gölgelendiriciler arka planda derlenir. hedef: cekim (küp görüntü) ya da ekran, ikisi ayrı derlenir */
+async function derle(ekran) { const rt = new THREE.WebGLRenderTarget(8, 8, { type: THREE.HalfFloatType }); renderer.setRenderTarget(ekran ? null : rt); const s = renderer.compileAsync(scene, camera).catch(() => 0); renderer.setRenderTarget(null); await Promise.race([s, new Promise(r => setTimeout(r, 40000))]); rt.dispose(); await pause(); }
+function* cekim(k) {
   const pm = new THREE.PMREMGenerator(renderer), hide = [mirror, convex], out = {};
   hide.forEach(o => { o.visible = false; });
   for (const z in zones) {
     const rt = new THREE.WebGLCubeRenderTarget(touch ? 256 : 512, { type: THREE.HalfFloatType }), cc = new THREE.CubeCamera(0.1, 80, rt);
-    cc.position.copy(zones[z].pos); scene.add(cc); cc.update(renderer, scene); out[z] = pm.fromCubemap(rt.texture); scene.remove(cc); rt.dispose();
+    cc.position.copy(zones[z].pos); scene.add(cc); cc.update(renderer, scene); out[z] = pm.fromCubemap(rt.texture); scene.remove(cc); rt.dispose(); yield;
   }
   pm.dispose(); const eski = [envs[k], cube[k], frosts[k]]; envs[k] = out;
   // buzlu camın arkasındaki bulanık bahçe
@@ -114,37 +121,42 @@ function capture(k) {
   setMode(night);
   const c = live.convex, crt = new THREE.WebGLCubeRenderTarget(touch ? 256 : 512, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }), cc = new THREE.CubeCamera(0.12, 60, crt);
   cc.position.set(c.list[1][0] - 0.1, c.list[1][1], c.list[1][2] + 0.1); scene.add(cc); hide.forEach(o => { o.visible = false; }); cc.update(renderer, scene); scene.remove(cc); cube[k] = crt; hide.forEach(o => { o.visible = true; });
-  setMode(night); if (eski[0]) { for (const z in eski[0]) eski[0][z].dispose(); eski[1].dispose(); eski[2].dispose(); }   // ikinci çekimde ilk çekim silinir
+  setMode(night); if (eski[0]) { for (const z in eski[0]) eski[0][z].dispose(); eski[1]?.dispose(); eski[2]?.dispose(); }   // ikinci çekimde ilk çekim silinir
 }
 
 /* ---- Kurulum ---- */
 let mirror, convex;
 async function start() {
-  let [person, bin, halk] = await Promise.all([loadPerson().catch(() => null), loadLight(n => { $('gir').style.setProperty('--p', n * 0.85 + '%'); }).catch(() => null), insanYukle().then(() => 1).catch(e => console.warn(e))]);
+  const HAZIR = !/disa|paket/.test(location.search);   // ışık hesabı ve paket yazımı sahneyi baştan kurar, ziyaretçi hazır paketi indirir
+  let [person, bin, halk] = await Promise.all([loadPerson().catch(() => null), (HAZIR ? sahneYukle : loadLight)(n => { $('gir').style.setProperty('--p', n * 0.85 + '%'); }).catch(() => null), insanYukle().then(() => 1).catch(e => console.warn(e))]);
   if ((!bin || !halk) && !location.search.includes('disa')) { $('gir').textContent = 'Yüklenemedi, sayfayı yenile'; return; }   // eksik dosyayla soluk ve boş açılmasın
   $('gir').style.setProperty('--p', '90%');
-  live.person = person; await photosReady(); await pause(); build(); await pause();
-  const meshes = finish(scene); await pause(); if (!applyLight(meshes, bin)) console.warn('ışık dosyası uymadı'); bin = null;
+  live.person = person; await photosReady(); await pause(); hazirMod(HAZIR); build(); hazirMod(false); await pause();
+  let meshes; if (HAZIR) { meshes = paketKur(scene, bin); if (!meshes) { console.warn('sahne paketi uymadı, npm run paket ile yeniden yaz'); $('gir').textContent = 'Yüklenemedi, sayfayı yenile'; return; } }
+  else { meshes = finish(scene); await pause(); if (!applyLight(meshes, bin)) console.warn('ışık dosyası uymadı'); }
+  bin = null; await pause();
+  if (location.search.includes('paket')) { const n = meshes.length; bolgele(scene); window.kafe.paket = await (await import('./paket.js')).paketYaz(window.kafe.meshes().sort((a, b) => a.userData.sira - b.userData.sira), n); return; }
+  if (HAZIR) { await tuvalYolla(renderer, new Set(meshes.map(m => m.material))); await pause(); }
   const { list, x, y } = live.mirrors;
   mirror = new Reflector(mergeGeometries(list.map(([z, w, h]) => new THREE.PlaneGeometry(w, h).translate(-z, 0, 0))), { textureWidth: touch ? 512 : 1024, textureHeight: touch ? 512 : 1024, color: 0xc4c8c8, multisample: 4 });
   mirror.rotation.y = Math.PI / 2; mirror.position.set(x, y, 0); scene.add(mirror);
-  if (touch) { const yan = mirror.onBeforeRender; let n = 0; mirror.onBeforeRender = (...q) => { if (n++ % 2 === 0) yan(...q); }; }   // telefonda ayna iki karede bir yenilenir
+  { const yan = mirror.onBeforeRender; let n = 0; mirror.onBeforeRender = (...q) => { if (n++ % (me.z > 5 ? 4 : 2) === 0) yan(...q); }; }   // ayna iki karede bir, uzaktan bakınca dört karede bir yenilenir
   const cx = live.convex, cap = new THREE.SphereGeometry(cx.R, 48, 20, 0, Math.PI * 2, 0, Math.asin(cx.r / cx.R)).translate(0, -Math.sqrt(cx.R ** 2 - cx.r ** 2), 0).rotateX(Math.PI / 2);
   convex = new THREE.Mesh(mergeGeometries(cx.list.map(([x, y, z, t, ry]) => cap.clone().rotateX(t).rotateY(ry).translate(x, y, z))), new THREE.MeshBasicMaterial({ color: 0xdfe3e3 })); scene.add(convex);
   scene.traverse(o => { o.updateMatrixWorld(); if (o.isMesh && !o.isReflector) o.matrixAutoUpdate = false; });
   { const ne = (x, z, y) => ornekle(meshes, x, z, y, 2.2), a = kediler(scene, hit, ground, ne); await pause(); const b = kopekler(scene, hit, ground, ne); kedi = Object.assign((...q) => { a(...q); b(...q); }, { K: a.K, kopek: b.K }); } await pause();
   if (halk) { insan = insanlar(scene, meshes, ground, live, colliders, touch); await pause(); }
   serce = serceler(scene, meshes, ground, touch); await pause();
-  akis = trafik(scene, meshes, touch, !!golge); await pause(); cimen = cim(scene, meshes, touch); await pause(); if (!location.search.includes('disa')) { bolgele(scene); await pause(); } golge?.tani();
+  akis = trafik(scene, meshes, touch, !!golge); await pause(); cimen = cim(scene, meshes, touch); await pause(); golge?.tani();
   if (!touch) {
     composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType }));
     composer.addPass(sahne = new SahnePass(scene, camera, FOTO ? { ornek: 8, adim: 28 } : HIZLI ? { ornek: 2, adim: 8 } : { ornek: 4, adim: 20 })); if (FOTO) composer.addPass(new MercekPass(sahne, camera)); composer.addPass(bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.09, 0.5, 1.6)); composer.addPass(new OutputPass()); composer.addPass(new SMAAPass(1, 1)); composer.addPass(new ShaderPass(film));
   }
   const mats = new Set(); scene.traverse(o => { for (const m of [o.material].flat()) if (m) mats.add(m); }); for (const z in zones) zones[z].mats.forEach(m => mats.add(m));
   const BIRAK = !location.search.includes('disa');   // ışık hesabına aktarırken (arac/export.cjs) köşeler okunur, bırakma
-  if (BIRAK) { dokuYolla(renderer, mats); geometriBirak(scene, touch); } await pause();
-  resize(); setMode(false); await pause(); capture(0); setMode(false); capture(0); setMode(false);
-  insan?.vitrin(renderer); if (BIRAK) { dokuYolla(renderer, mats, true); await pause(); hepsiniYolla(renderer, scene); } await pause();
+  if (BIRAK) { await dokuYolla(renderer, mats, false, touch); geometriBirak(scene, touch); } await pause();
+  resize(); if (touch) gokEnv(0); setMode(false); await derle(); await captureYavas(0); setMode(false); if (!touch) { await captureYavas(0); setMode(false); }
+  insan?.vitrin(renderer); if (BIRAK) { await dokuYolla(renderer, mats, true, touch); kisiBirak(scene); await pause(); await hepsiniYolla(renderer, scene); if (touch) await derle(true); } await pause();
   goTo('sokak', true); requestAnimationFrame(loop);
   $('gir').disabled = false; $('gir').textContent = 'İçeri gir'; $('gir').removeAttribute('aria-busy');
 }
@@ -173,7 +185,7 @@ let inside = false;
 const MOVE = { KeyW: 'f', ArrowUp: 'f', KeyS: 'b', ArrowDown: 'b', KeyA: 'l', ArrowLeft: 'l', KeyD: 'r', ArrowRight: 'r', ShiftLeft: 's', ShiftRight: 's' };
 addEventListener('keydown', e => { if (!inside) return; if (MOVE[e.code]) { keys.add(MOVE[e.code]); e.preventDefault(); } if (e.code === 'KeyN' && !e.repeat) toggle(); });
 addEventListener('keyup', e => keys.delete(MOVE[e.code])); addEventListener('blur', () => keys.clear());
-function toggle() { const n = !night; setMode(n); if (!envs[+n]) { capture(+n); setMode(n); capture(+n); setMode(n); } }
+function toggle() { const n = !night; setMode(n); if (!envs[+n]) { if (touch) { gokEnv(+n); setMode(n); } else { capture(+n); setMode(n); } capture(+n); setMode(n); } }
 $('mod').onclick = toggle;
 const ses = sesKur();
 $('gir').onclick = () => { ses?.basla(); inside = true; $('giris').classList.add('git'); $('giris').inert = true; document.body.classList.add('acik'); if (touch) { document.body.classList.add('dokun'); yatay(); } renderer.domElement.focus(); };
@@ -227,7 +239,7 @@ function draw() {
   golge?.adim(camera); if (composer) composer.render(); else renderer.render(scene, camera);
 }
 /* yavaşlayınca kalite kademe kademe düşer, rahatlayınca aynı yoldan geri yükselir. Yükselince hemen yeniden yavaşlarsa bir sonraki deneme daha geç yapılır (gidip gelmesin) */
-const TAM = ratio, KADEME = []; for (let r = TAM; r > 1; r = Math.max(1, r - 0.35)) KADEME.push([r, 1, 1]); KADEME.push([1, 1, 1], [1, 0, 1], [1, 0, 0]);
+const TAM = ratio, KADEME = []; for (let r = TAM; r > 1; r = Math.max(1, r - 0.25)) KADEME.push([r, 1, 1]); KADEME.push([1, 1, 1], [1, 0, 1], [1, 0, 0]);
 let kademe = 0, tamKompozit = null, basla = 0, hizli = 0, rahat = 0, bekle = 3, yukseldi = -1e9; const kapanan = [];
 function kademeKur(k) {
   kademe = k; const [r, ao, son] = KADEME[k]; ratio = r; tamKompozit ||= composer; if (sahne) sahne.ao = !!ao;
@@ -238,7 +250,7 @@ function kademeKur(k) {
 function kaliteAyar(t, raw) {
   if (!inside || FOTO || raw > 400) { if (!inside) basla = t; return; }
   if (t - basla < 3000) return;      // ilk saniyeler: gölgelendiriciler derlenir, ölçme
-  frames++; if (raw > 36) slow++; if (raw < 24) hizli++; if (frames < 90) return;
+  frames++; if (raw > (kademe < KADEME.length - 3 ? 27 : 36)) slow++; if (raw < 20) hizli++;   /* önce çözünürlük akıcılığa göre iner; gölge ve son işlemler ancak iyice yavaşlarsa kapanır */ if (frames < 90) return;
   if (slow > 45) { rahat = 0; if (kademe < KADEME.length - 1) { if (t - yukseldi < 15000) bekle = Math.min(48, bekle * 2); kademeKur(kademe + 1); } }
   else if (hizli > 80 && kademe) { if (++rahat >= bekle) { rahat = 0; yukseldi = t; kademeKur(kademe - 1); } } else rahat = 0;
   frames = slow = hizli = 0;
@@ -254,5 +266,5 @@ function loop(t) {
   kaliteAyar(t, raw);
 }
 Object.assign(window, { scene, camera, renderer, kafe: { kediK: () => kedi.K, sip: () => insan?.sip, nisan, kopekK: () => kedi.kopek, hayvan, insanY: () => insan.Y, golge, ciz: () => (golge?.adim(camera), 0) || composer ? composer.render() : renderer.render(scene, camera), kedi: (...a) => kedi(...a), insan: (...a) => insan(...a), akis: (...a) => { cimen?.(me); return akis(...a); }, trafik: () => akis, camera, kapi, sensor, me, goTo, toggle, draw, SPOTS, colliders, hit, walk, keys, setMode, resize } });
-window.kafe.meshes = () => scene.children.filter(o => o.isMesh && o.userData.src); window.kafe.live = live; window.kafe.serce = () => serce; window.kafe.kalite = { ayar: kaliteAyar, durum: () => [kademe, ratio, !!composer, sahne?.ao, bekle, KADEME.length], gir: () => { inside = true; } }; window.kafe.setExpo = v => { expo = v ?? target(); };
+window.kafe.meshes = () => scene.children.filter(o => o.isMesh && o.userData.src); window.kafe.live = live; window.kafe.serce = () => serce; window.kafe.kalite = { ayar: kaliteAyar, durum: () => [kademe, ratio, !!composer, sahne?.ao, bekle, KADEME.length], gir: () => { inside = true; }, kompozit: () => composer }; window.kafe.setExpo = v => { expo = v ?? target(); };
 start();

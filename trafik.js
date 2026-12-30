@@ -59,7 +59,7 @@ export function trafik(scene, meshes, az, gercek) {      // gercek: güneş göl
         const u0 = m.userData; m.userData = { ...u0, teker: jant ? 1 : 0 }; mm = lit(m, zones.dis); m.userData = u0; }
       const q = new THREE.InstancedMesh(g, mm, n); q.frustumCulled = false; q.receiveShadow = true; q.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       if (m === boya) L.forEach((k, i) => q.setColorAt(i, k.renk)); if (m === fren || m === far || m === taksiL) { const k0 = new THREE.Color(1, 1, 1); L.forEach((_, i) => q.setColorAt(i, k0)); q.instanceColor.setUsage(THREE.DynamicDrawUsage); }
-      scene.add(q); return { q, rol: m === fren ? 'fren' : m === far ? 'far' : m === taksiL ? 'taksi' : '' };
+      scene.add(q); return { q, rol: m === boya ? 'boya' : m === fren ? 'fren' : m === far ? 'far' : m === taksiL ? 'taksi' : '' };
     });
     return { L, ag, spin };
   });
@@ -115,21 +115,24 @@ export function trafik(scene, meshes, az, gercek) {      // gercek: güneş göl
       if (s === 0) DURAK.acik = OTO.some(k => k.hal === 'dur' && k.kp > 0.95 && k.t <= 24);
       for (const k of L) { if (k.hal === 'mola') continue; if (k.hal === 'dur') { k.fr = 1; continue; } const v = Math.max(0, k.v + k.a * dt), yolu = Math.min((k.v + v) / 2 * dt, k.serbest); k.don += yolu; k.u += yolu; k.v = (v < 0.02 && k.a <= 0.02) || k.serbest < 0.02 ? 0 : v; if (k.u > YARI) k.u -= UZ; const b = k.a < -0.45 || k.v < 0.15; k.fr += ((b ? 1 : 0) - k.fr) * (1 - Math.exp(-dt * 14)); k.eg = (k.eg || 0) + (Math.max(-1, Math.min(1, k.v > 0.05 ? k.a / 5 : 0)) - (k.eg || 0)) * (1 - Math.exp(-dt * 5)); } }
   };
-  const yaz = gece => {
-    let j = 0; for (const t of TIP) { t.L.forEach((k, i) => {
-      const x = X(k), r = k.yon < 0 ? 0 : Math.PI, e = (k.eg || 0) * -0.014; k.M ? M.copy(k.M) : M.makeRotationY(r).multiply(new THREE.Matrix4().makeRotationZ(e)).setPosition(x, RY, k.z); for (const { q, rol } of t.ag) { q.setMatrixAt(i, M);
+  /* yalnız kadraja (ya da gölgesi kadraja) düşebilecek araçlar ekran kartına gider: yakındakiler hep, uzaktakiler bakılan yöndeyse */
+  const gorunur = (x, z, me) => { if (!me) return true; const dx = x - me.x, dz = z - me.z, d = Math.hypot(dx, dz); return d < 16 || (-dx * Math.sin(me.yaw) - dz * Math.cos(me.yaw)) / d > 0.30 - 5 / d; };
+  const yaz = (gece, me) => {
+    let j = 0; for (const t of TIP) { let i = -1; t.L.forEach(k => {
+      const x = X(k); if (!gorunur(x, k.z, me)) { k.M ? M.copy(k.M) : M.makeRotationY(k.yon < 0 ? 0 : Math.PI).setPosition(x, RY, k.z); golge.setMatrixAt(j, M); huzme.setMatrixAt(j, M); gunesG.setMatrixAt(j, M); j++; return; } i++;
+      const r = k.yon < 0 ? 0 : Math.PI, e = (k.eg || 0) * -0.014; k.M ? M.copy(k.M) : M.makeRotationY(r).multiply(new THREE.Matrix4().makeRotationZ(e)).setPosition(x, RY, k.z); for (const { q, rol } of t.ag) { q.setMatrixAt(i, M); if (rol === 'boya') q.setColorAt(i, k.renk);
         if (rol === 'fren') { const f = k.fr; q.setColorAt(i, gece ? C.setRGB(0.10 + 0.42 * f, 0.003 + 0.012 * f, 0.001 + 0.004 * f) : C.setRGB(0.10 + 1.1 * f, 0.006 + 0.09 * f, 0.004 + 0.05 * f)); } else if (rol === 'far') q.setColorAt(i, gece ? C.setRGB(1.9, 1.8, 1.55) : C.setRGB(0.85, 0.86, 0.86)); else if (rol === 'taksi') q.setColorAt(i, gece ? C.setRGB(0.6, 0.5, 0.2) : C.setRGB(0.85, 0.8, 0.62)); }
       t.spin.array[i] = k.don / 0.325; k.M ? M.copy(k.M) : M.makeRotationY(r).setPosition(x, RY, k.z); golge.setMatrixAt(j, M); huzme.setMatrixAt(j, M); k.M ? M.copy(k.M) : M.makeRotationY(r).setPosition(x - 0.75, RY, k.z - 0.52); gunesG.setMatrixAt(j, M); j++; });
-      t.spin.needsUpdate = true; }
+      t.spin.needsUpdate = true; for (const { q } of t.ag) { q.count = i + 1; q.visible = q.visible && i >= 0; } }
     for (const k of OTO) { const x = X(k), yl = x => x > -21 ? 30.75 + 4.75 * yum(-17.6, -4, x) : 30.75 + 4.75 * yum(-24.6, -38, x), zf = yl(x - 3.25), zr = yl(x + 3.1); k.zz = zr + (zf - zr) * 3.1 / 6.35; k.g.position.set(x, RY, k.zz); k.g.rotation.y = Math.atan2(zf - zr, 6.35); for (const w of k.tek) w.rotation.z = k.don / 0.485 % (Math.PI * 2); for (const q of k.kanatlar) q.rotation.y = q.userData.s * 1.5 * yum(0, 1, k.kp); }
-    for (const q of hepsi) { q.instanceMatrix.needsUpdate = true; if (q.instanceColor && q.material !== boya) q.instanceColor.needsUpdate = true; }
+    for (const q of hepsi) { q.instanceMatrix.needsUpdate = true; if (q.instanceColor) q.instanceColor.needsUpdate = true; }
     huzme.visible = gece; gunesG.visible = !gece && !gercek;
   };
   for (const { g: oG } of OTO) for (const [w, d, dx, dz, a] of [[12, 3.6, 0, 0, 0.75], [11.6, 3.4, -1.6, -1.1, 0.4]]) { const q = new THREE.Mesh(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: golge.material.map, color: '#000000', transparent: true, opacity: a, depthWrite: false })); q.position.set(dx, 0.012 + a * 0.004, dz); q.renderOrder = 2; oG.add(q); if (dz) oG.userData.gunes = q; }
   lambaYak(false); yaz(false); for (const q of hepsi) q.matrixAutoUpdate = false;
   return Object.assign((dt, me, Y, gece, sakin) => {
     if (!sakin) { saat(dt); adim(dt, me, Y); } const hal = isik.hal + '' + isik.yaya; if (gece !== eskiGece || hal !== eskiHal) { lambaYak(gece); eskiHal = hal; } eskiGece = gece;
-    const gor = me.z > -8.6; for (const q of hepsi) if (q !== huzme && q !== gunesG) q.visible = gor; for (const { g, hal, icG, dolgu } of OTO) { const yk = Math.hypot(me.x - g.position.x, me.z - g.position.z) < 34; icG.visible = yk; dolgu.visible = !yk; g.visible = gor && hal !== 'mola'; g.userData.gunes.visible = !gece && !gercek; } POL.adim(sakin ? 0 : dt, gece, gor); yaz(gece); if (!gor) huzme.visible = gunesG.visible = false;
+    const gor = me.z > -8.6; for (const q of hepsi) if (q !== huzme && q !== gunesG) q.visible = gor; for (const { g, hal, icG, dolgu } of OTO) { const yk = Math.hypot(me.x - g.position.x, me.z - g.position.z) < 34; icG.visible = yk; dolgu.visible = !yk; g.visible = gor && hal !== 'mola'; g.userData.gunes.visible = !gece && !gercek; } POL.adim(sakin ? 0 : dt, gece, gor); yaz(gece, me); if (!gor) huzme.visible = gunesG.visible = false;
   }, { A, X, isik, otobusler: OTO, engel: (x, z, x0, z0) => { if (z < 29 || z > 121) return false; if (SK.engel(x, z, x0, z0)) return true; if (z > 60) return false; const ic = (k, x, z) => Math.abs(z - k.zz) < (k.tip === 'otobus' ? 1.5 : 1.12) && Math.abs(x - X(k)) < k.boy / 2 + 0.2; return A.some(k => !k.M && ic(k, x, z) && !(ic(k, x0, z0) && Math.abs(z - k.zz) >= Math.abs(z0 - k.zz) && Math.abs(x - X(k)) >= Math.abs(x0 - X(k)))); } });
 }
 
